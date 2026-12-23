@@ -1,0 +1,30 @@
+name: build
+on: [workflow_dispatch]
+permissions:
+  contents: write
+concurrency:
+  group: build
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: gradle assembleRelease
+      - name: Collect APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk XOSAnim-0.3.apk
+          ls -lh XOSAnim-0.3.apk
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -1)
+          "$AAPT" dump badging XOSAnim-0.3.apk | head -5
+      - uses: actions/upload-artifact@v4
+        with: { name: xosanim-apk, path: XOSAnim-0.3.apk }
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.3 XOSAnim-0.3.apk --prerelease --title "XOS Anim 0.3" --notes "Untested on device. Settings app with spring speed/damping and home blur hooks for XOS 16.3 launcher." || gh release upload v0.3 XOSAnim-0.3.apk --clobber
