@@ -1,0 +1,6 @@
+*.dex
+*.apk
+*.jar
+*.tar.gz
+.gradle/
+build/
