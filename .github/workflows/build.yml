@@ -17,14 +17,16 @@ jobs:
       - run: gradle assembleRelease
       - name: Collect APK
         run: |
-          cp app/build/outputs/apk/release/app-release.apk XOSAnim-0.3.apk
-          ls -lh XOSAnim-0.3.apk
+          VERSION=$(grep -o "versionName '[^']*'" app/build.gradle | cut -d"'" -f2)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "XOSAnim-$VERSION.apk"
+          ls -lh "XOSAnim-$VERSION.apk"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -1)
-          "$AAPT" dump badging XOSAnim-0.3.apk | head -5
+          "$AAPT" dump badging "XOSAnim-$VERSION.apk" | head -5
       - uses: actions/upload-artifact@v4
-        with: { name: xosanim-apk, path: XOSAnim-0.3.apk }
+        with: { name: xosanim-apk, path: XOSAnim-*.apk }
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.3 XOSAnim-0.3.apk --prerelease --title "XOS Anim 0.3" --notes "Untested on device. Settings app with spring speed/damping and home blur hooks for XOS 16.3 launcher." || gh release upload v0.3 XOSAnim-0.3.apk --clobber
+          gh release create "v$VERSION" "XOSAnim-$VERSION.apk" --prerelease --title "XOS Anim $VERSION" --notes "Untested on device. Settings app with spring and home blur hooks for XOS 16.3 launcher." || gh release upload "v$VERSION" "XOSAnim-$VERSION.apk" --clobber
