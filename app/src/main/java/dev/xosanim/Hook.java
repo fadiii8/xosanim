@@ -1,7 +1,6 @@
 package dev.xosanim;
 
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import android.animation.ValueAnimator;
 import android.graphics.RectF;
 import android.graphics.RenderEffect;
@@ -101,7 +100,7 @@ public class Hook implements IXposedHookLoadPackage {
         new Handler(Looper.getMainLooper()).post(() -> {
             if (blurAnim != null) blurAnim.cancel();
             blurAnim = ValueAnimator.ofFloat(radius, target);
-            blurAnim.setDuration(350);
+            blurAnim.setDuration(cfg.getInt("blurMs", 260));
             blurAnim.addUpdateListener(a -> {
                 radius = (float) a.getAnimatedValue();
                 apply(home, "getWorkspace");
@@ -135,23 +134,17 @@ public class Hook implements IXposedHookLoadPackage {
                     try {
                         prefs.reload();
                         if (!prefs.getBoolean("on", false)) return;
-                        if (XposedHelpers.getAdditionalInstanceField(param.thisObject, "xa") != null) return;
-                        XposedHelpers.setAdditionalInstanceField(param.thisObject, "xa", true);
                         float speed = prefs.getInt("speed", 100) / 100f;
-                        float damping = prefs.getInt("damping", 100) / 100f;
+                        float bounce = prefs.getInt("bounce", 40) / 100f;
+                        float move = prefs.getInt("move", 360) / 1000f / speed;
+                        float size = prefs.getInt("size", 320) / 1000f / speed;
                         int changed = 0;
-                        for (Field f : param.thisObject.getClass().getDeclaredFields()) {
-                            if (f.getType() != float.class) continue;
-                            boolean stiff = f.getName().endsWith("Stiffness");
-                            if (!stiff && !f.getName().endsWith("DampingRatio")) continue;
-                            f.setAccessible(true);
-                            float v = f.getFloat(param.thisObject);
-                            if (v <= 0) continue;
-                            // spring duration follows 1/sqrt(stiffness), so speed is squared
-                            float out = stiff ? v * speed * speed : Math.max(0.2f, Math.min(1f, v * damping));
-                            f.setFloat(param.thisObject, out);
-                            changed++;
-                        }
+                        // response time (s) to stiffness, bounce to damping ratio
+                        changed += set(param.thisObject, "CenterX", move, 1f - 0.45f * bounce);
+                        changed += set(param.thisObject, "CenterY", move * 1.06f, 1f - 0.5f * bounce);
+                        changed += set(param.thisObject, "Width", size, 1f - 0.3f * bounce);
+                        changed += set(param.thisObject, "CornerRadius", size, 1f);
+                        changed += set(param.thisObject, "HeightClipProgress", size, 1f);
                         XposedBridge.log(TAG + "spring changed fields=" + changed);
                     } catch (Throwable t) {
                         XposedBridge.log(TAG + "spring failed " + t);
@@ -160,6 +153,18 @@ public class Hook implements IXposedHookLoadPackage {
             });
         } catch (Throwable t) {
             XposedBridge.log(TAG + "spring hook failed " + t);
+        }
+    }
+
+    private int set(Object anim, String part, float response, float damping) {
+        try {
+            float k = (float) Math.pow(2 * Math.PI / response, 2);
+            XposedHelpers.setFloatField(anim, "mRect" + part + "Stiffness", k);
+            XposedHelpers.setFloatField(anim, "mRect" + part + "DampingRatio", damping);
+            return 1;
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "no field " + part + " " + t);
+            return 0;
         }
     }
 
